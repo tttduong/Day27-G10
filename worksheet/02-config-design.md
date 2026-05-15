@@ -6,26 +6,12 @@
 
 ---
 
-## Tại sao đặt tên + viết lý do?
-
-Khi present, nhóm sẽ nói "Config 1, Config 2, Config 3" → người nghe sẽ chán ngay. Đặt tên gợi mở (Budget Bot, Premium Concierge, Smart Mix...) giúp memorable + cho thấy nhóm hiểu rõ tradeoff. Viết lý do giúp nhóm tự kiểm tra: "Mình chọn config này vì lý do gì? Có justify được không?"
-
----
-
-## Cách điền
-
-Với mỗi config: đặt tên + chốt 3 knobs + viết 2–3 câu lý do chọn. Mỗi câu lý do phải gắn với 1 tình huống thực tế (volume thấp / khách hỏi visa nhiều / budget bị siết...).
-
-Tham khảo bảng pricing chi tiết tại `cost-reference-card.md` mục **3. Decision Points**.
-
----
-
 ## Config 1
 
-**Tên config** (gợi mở: "Budget Bot", "Bare Minimum", "Lean Mode", "Night Mode" — đặt tên có cá tính):
+**Tên config**: Backpacker Bot
 
 ```text
-(điền tên vào đây)
+"Rẻ nhất có thể — cho volume cao, chấp nhận quality vừa đủ"
 ```
 
 ### 3 Knobs
@@ -33,14 +19,14 @@ Tham khảo bảng pricing chi tiết tại `cost-reference-card.md` mục **3. 
 **① Model tier**:
 
 ```text
-Response model: __________________ → giá $_____ / $_____  per 1M tokens (input/output)
-Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (hoặc keyword = $0)
+Response model: GPT-4o-mini → giá $0.15 / $0.60 per 1M tokens (input/output)
+Classifier model: Keyword/Regex → $0
 ```
 
 **② Web search**:
 
 ```text
-□ OFF
+☑ OFF
 □ ON selective — bật cho intent: __________________
 □ ON broad
 ```
@@ -48,7 +34,7 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 **③ History management**:
 
 ```text
-□ Last 3
+☑ Last 3
 □ Last 5
 □ Full
 □ Summarize every ___ turns
@@ -56,31 +42,28 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 
 ### Lý do nhóm chọn config này
 
-Trước khi viết, tự hỏi:
-
-- Config này phục vụ tình huống nào tốt nhất? (mùa thấp điểm? night-time? volume cao đột biến?)
-- Trade-off chính là gì? (Rẻ nhưng kém chất lượng? Đắt nhưng chính xác?)
-- Khách hàng nào sẽ hài lòng nhất với config này? Khách nào sẽ thất vọng?
-
 ```text
-(điền 2–3 câu lý do vào đây)
+Config này phục vụ tình huống volume cao + budget siết chặt: mùa cao điểm 1,200 conv/ngày,
+công ty muốn giữ chi phí AI thấp nhất có thể. Phù hợp cho FAQ đơn giản (Guide chiếm 50%
+volume) — tourist hỏi "đi đâu ăn gì" không cần model mạnh. Đánh đổi: chất lượng thấp hơn
+ở câu hỏi phức tạp (visa policy, multi-intent), và không có real-time info.
 ```
 
 ### Rủi ro lớn nhất của config này
 
 ```text
-(điền 1 câu rủi ro — ví dụ: "Visa info có thể outdated nếu web OFF",
- "Khách quên context khi history Last 3", "Cost spike nếu volume tăng đột biến")
+Visa info có thể outdated nghiêm trọng (web OFF + RAG cũ) → khách nhận thông tin sai về
+visa policy → bị từ chối nhập cảnh → bad review + rủi ro pháp lý cho công ty.
 ```
 
 ---
 
 ## Config 2
 
-**Tên config**:
+**Tên config**: First-Class Concierge
 
 ```text
-(điền tên vào đây)
+"Chất lượng tối đa — phục vụ như nhân viên tư vấn cao cấp"
 ```
 
 ### 3 Knobs
@@ -88,8 +71,8 @@ Trước khi viết, tự hỏi:
 **① Model tier**:
 
 ```text
-Response model: __________________ → giá $_____ / $_____  per 1M tokens
-Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (hoặc keyword)
+Response model: Claude Sonnet 4.6 → giá $3.00 / $15.00 per 1M tokens
+Classifier model: GPT-4o-mini → giá $0.15 / $0.60 per 1M tokens (~170 tokens/call)
 ```
 
 **② Web search**:
@@ -97,7 +80,7 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 ```text
 □ OFF
 □ ON selective — bật cho intent: __________________
-□ ON broad
+☑ ON broad — bật cho tất cả intent AI-served (Guide, Visa, Weather)
 ```
 
 **③ History management**:
@@ -105,30 +88,36 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 ```text
 □ Last 3
 □ Last 5
-□ Full
+☑ Full
 □ Summarize every ___ turns
 ```
 
 ### Lý do nhóm chọn config này
 
 ```text
-(điền 2–3 câu lý do vào đây)
+Config này phục vụ khách VIP / high-value booking potential. Khi 1 booking tour luxury
+trị giá $2,000–$5,000, chi phí AI $0.05–$0.10/conversation là không đáng kể so với
+revenue potential. Model mạnh (Sonnet 4.6) hiểu nuance tốt, trả lời chi tiết + chính xác.
+Web search broad đảm bảo mọi thông tin đều fresh. Full history giữ nguyên context suốt
+conversation dài — khách không phải nhắc lại preference.
 ```
 
 ### Rủi ro lớn nhất của config này
 
 ```text
-(điền 1 câu rủi ro)
+Cost scale nhanh ở volume cao: Scenario B (1,200 conv/day × 7 turns) có thể đẩy monthly
+cost lên $2,000–$3,000+. Nếu conversion rate thấp (khách hỏi nhiều nhưng không book),
+ROI sẽ âm. Latency cũng cao hơn (~2-3s/turn) — 53% users rời nếu chờ >3s.
 ```
 
 ---
 
 ## Config 3
 
-**Tên config**:
+**Tên config**: Smart Navigator
 
 ```text
-(điền tên vào đây)
+"Đúng trí thông minh cho đúng loại câu hỏi — cân bằng cost × quality"
 ```
 
 ### 3 Knobs
@@ -136,15 +125,16 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 **① Model tier**:
 
 ```text
-Response model: __________________ → giá $_____ / $_____  per 1M tokens
-Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (hoặc keyword)
+Response model (Guide + Weather): GPT-4o-mini → giá $0.15 / $0.60 per 1M tokens
+Response model (Visa): Claude Haiku 4.5 → giá $1.00 / $5.00 per 1M tokens
+Classifier model: GPT-4o-mini → giá $0.15 / $0.60 per 1M tokens (~170 tokens/call)
 ```
 
 **② Web search**:
 
 ```text
 □ OFF
-□ ON selective — bật cho intent: __________________
+☑ ON selective — bật cho intent: Visa + Weather
 □ ON broad
 ```
 
@@ -152,7 +142,7 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 
 ```text
 □ Last 3
-□ Last 5
+☑ Last 5
 □ Full
 □ Summarize every ___ turns
 ```
@@ -160,49 +150,65 @@ Classifier model: __________________ → giá $_____ / $_____  per 1M tokens (ho
 ### Lý do nhóm chọn config này
 
 ```text
-(điền 2–3 câu lý do vào đây)
+Routing thông minh: Guide chiếm 50% volume nhưng chỉ cần RAG + model rẻ (FAQ về điểm đến
+đã có sẵn trong KB). Visa chiếm 15-25% nhưng cần chính xác cao + real-time info → dùng
+model mid (Haiku 4.5) + web search. Weather cần real-time nhưng câu trả lời đơn giản →
+model rẻ + web search. LLM classifier ($0.000035/call) đảm bảo routing chính xác hơn
+keyword — đặc biệt quan trọng cho multi-intent messages. Last 5 đủ context cho 85% conversations.
 ```
 
 ### Rủi ro lớn nhất của config này
 
 ```text
-(điền 1 câu rủi ro)
+Complexity vận hành cao hơn: cần maintain routing logic + 2 model endpoints + web search
+selective rules. Nếu classifier route sai (Visa → Guide) → khách nhận câu trả lời từ
+model rẻ + không có web search → thông tin visa outdated. Cần monitor routing accuracy.
 ```
 
 ---
 
-## Config 4 (optional — nếu thời gian dư)
+## Config 4 (optional — DeepSeek value play)
 
-Nhóm có thể thiết kế thêm config thứ 4 để có thêm điểm so sánh. Không bắt buộc.
-
-**Tên config**:
+**Tên config**: DeepSeek Maverick
 
 ```text
-(điền tên vào đây)
+"Strong quality với giá mid — tận dụng DeepSeek V4 Pro pricing advantage"
 ```
 
 ### 3 Knobs
 
 ```text
-Model: ___    Web: ___    History: ___
+Model: DeepSeek V4 Pro ($1.74/$3.48) cho tất cả AI-served intents
+       Keyword classifier ($0)
+Web: ON selective (Visa + Weather)
+History: Last 5
 ```
 
 ### Lý do
 
 ```text
-(điền 1–2 câu)
+DeepSeek V4 Pro nằm ở tier Strong nhưng giá chỉ bằng ~1/4 Claude Sonnet 4.6 ($1.74 vs $3.00
+input, $3.48 vs $15.00 output). Nếu quality tương đương → đây là "best value" option.
+Keyword classifier giữ cost thấp hơn nữa. Rủi ro: DeepSeek là provider mới, uptime/reliability
+chưa proven bằng OpenAI/Anthropic. Promo 75% off hết 31/05/2026 → giá có thể tăng sau đó.
 ```
 
 ---
 
 ## Bảng kiểm trước khi tính cost
 
-- [ ] ≥3 configs đã đặt tên (không chỉ "Config 1/2/3")
-- [ ] Mỗi config đã chốt rõ 3 knobs (không còn ô trống)
-- [ ] Mỗi config có ≥2 câu lý do
-- [ ] 3 configs đủ khác biệt — không phải chỉ đổi mỗi 1 knob nhỏ
-- [ ] Nhóm đồng thuận đây là 3 configs đáng so sánh
+- [x] ≥3 configs đã đặt tên (không chỉ "Config 1/2/3")
+- [x] Mỗi config đã chốt rõ 3 knobs (không còn ô trống)
+- [x] Mỗi config có ≥2 câu lý do
+- [x] 3 configs đủ khác biệt — không phải chỉ đổi mỗi 1 knob nhỏ
+- [x] Nhóm đồng thuận đây là 3 configs đáng so sánh
 
-**Nếu 3 configs quá giống nhau** (chỉ đổi model, knobs khác giống hệt) → quay lại tweak. Mục đích là thấy tradeoff — configs giống nhau quá → không thấy tradeoff.
+**Kiểm tra khác biệt:**
+- Config 1 vs 2: khác ở CẢ 3 knobs (Cheap/OFF/Last3 vs Strong/Broad/Full)
+- Config 1 vs 3: khác ở cả 3 knobs (single model vs mix, OFF vs selective, Last3 vs Last5)
+- Config 2 vs 3: khác ở cả 3 knobs (Strong single vs Mix, Broad vs Selective, Full vs Last5)
+- Config 4: alternative provider play — same tier khác provider
+
+→ Đủ khác biệt để thấy tradeoff rõ ràng.
 
 Xong → mở `03-cost-calculation.md` để bắt đầu tính cost.

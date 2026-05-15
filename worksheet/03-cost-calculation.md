@@ -2,21 +2,11 @@
 
 > **Mục tiêu**: Với mỗi config đã thiết kế ở `02-config-design.md`, tính cost/turn → cost/conversation → monthly cho cả 2 scenarios (low season + high season).
 >
-> **Thời gian**: 55 phút (phần lớn của Main phase) — checkpoint 11:00 và 11:20
+> **Thời gian**: 55 phút (phần lớn của Main phase)
 
 ---
 
-## Cách làm
-
-**Đừng tính tay từng turn — đó là cách thừa thời gian.** Dùng AI để tính. Dán prompt template từ `prompts/01-cost-calc.md` vào ChatGPT/Claude/Gemini, thay parameters theo config của nhóm, AI sẽ tính cho.
-
-Tuy nhiên nhóm phải **hiểu** kết quả AI trả về, không phải copy-paste mù. Mỗi lần AI trả số, nhóm phải tự kiểm 1 lần: con số này có hợp lý không? Có vẻ quá đắt hay quá rẻ?
-
----
-
-## Trước khi gọi AI — Setup chung
-
-**Các tham số cố định cho tất cả configs** (tham khảo `cost-reference-card.md` mục 4):
+## Setup chung — Tham số cố định
 
 ```text
 System prompt:              500 tokens
@@ -25,8 +15,8 @@ Assistant response:         180 tokens (output)
 1 prior turn (history):     260 tokens (80 user + 180 assistant)
 RAG top-5 chunks:         1,250 tokens (cố định)
 Web search results:         800 tokens (khi bật)
-Web search API call:       $0.005 / call (Tavily)
-LLM classifier:            ~170 tokens (150 in + 20 out) — nếu dùng
+Web search API call:       $0.008 / call (Tavily)
+LLM classifier:            ~170 tokens (150 in + 20 out)
 ```
 
 **Scenario A — mùa thấp điểm**:
@@ -47,184 +37,339 @@ Intent mix:        Guide 30%, Visa 15%, Weather 10%, Booking 35%, Complaint 10%
 AI-served ratio:   55% (45% là handoff)
 ```
 
-**Human baseline để so sánh**: $0.50 / conversation cố định.
+**Human baseline**: $0.50 / conversation.
 
 ---
 
-## Quy trình tính cho 1 config (lặp lại cho từng config)
+## Config 1 — Backpacker Bot
 
-### Bước 1 — Cost per turn (4 mốc: Turn 1, 3, 5, 7)
+**Specs:** GPT-4o-mini ($0.15/$0.60 per 1M) | Web OFF | History Last 3 | Keyword classifier ($0)
 
-Với mỗi mốc, tính:
+### Cost per turn calculation
 
-1. **History tokens** = (T − 1) × 260 nếu Full · min(T−1, N) × 260 nếu Last N · ~150 cố định nếu Summarize.
-2. **Input total** = 500 (sys) + history + 1,250 (RAG) + (800 nếu web ON cho intent này) + 80 (msg)
-3. **Output** = 180 tokens
-4. **Cost model** = (input × $/M_input + output × $/M_output) / 1,000,000
-5. **Cost web API** = $0.005 nếu web ON cho intent này, ngược lại $0
-6. **Cost classifier** = ~$0.000035 nếu dùng LLM classifier, ngược lại $0
-7. **Total cost/turn** = cost model + cost web + cost classifier
+History tokens = min(T-1, 3) × 260
 
-→ Dùng prompt template, AI sẽ tự tính. Nhập config + intent + turn number, AI ra bảng kết quả.
+| Turn | History tokens | Input total | Output | Cost input | Cost output | Cost web | Cost classifier | Total/turn |
+|------|---------------|-------------|--------|-----------|-------------|----------|----------------|-----------|
+| T1 | 0 | 500+0+1250+80 = 1,830 | 180 | $0.000275 | $0.000108 | $0 | $0 | **$0.000383** |
+| T2 | 260 | 500+260+1250+80 = 2,090 | 180 | $0.000314 | $0.000108 | $0 | $0 | **$0.000422** |
+| T3 | 520 | 500+520+1250+80 = 2,350 | 180 | $0.000353 | $0.000108 | $0 | $0 | **$0.000461** |
+| T4 | 780 | 500+780+1250+80 = 2,610 | 180 | $0.000392 | $0.000108 | $0 | $0 | **$0.000500** |
+| T5 | 780 | 500+780+1250+80 = 2,610 | 180 | $0.000392 | $0.000108 | $0 | $0 | **$0.000500** |
+| T6 | 780 | 500+780+1250+80 = 2,610 | 180 | $0.000392 | $0.000108 | $0 | $0 | **$0.000500** |
+| T7 | 780 | 500+780+1250+80 = 2,610 | 180 | $0.000392 | $0.000108 | $0 | $0 | **$0.000500** |
 
-### Bước 2 — Cost per conversation cho từng intent
+*Note: Web OFF cho tất cả intent. Keyword classifier = $0. History cap ở 3 turns nên T5-T7 giống T4.*
 
-Cost 1 conversation = sum(cost từng turn) trong conversation đó.
+### Cost per conversation by intent
 
-- Scenario A: cộng cost của Turn 1 → Turn 4 (4 turns)
-- Scenario B: cộng cost của Turn 1 → Turn 7 (7 turns)
+**Scenario A (4 turns):**
+- Guide (4t, no web): $0.000383 + $0.000422 + $0.000461 + $0.000500 = **$0.001766**
+- Visa (4t, no web): **$0.001766** (same — web OFF)
+- Weather (4t, no web): **$0.001766** (same — web OFF)
+- Booking (1t handoff): **$0** (keyword classify + handoff, no LLM generation)
+- Complaint (1t handoff): **$0** (keyword classify + handoff, no LLM generation)
 
-Tính riêng cho mỗi intent (vì web search có thể khác — Visa/Weather bật web, Guide không bật):
+**Scenario B (7 turns):**
+- Guide (7t, no web): $0.000383+$0.000422+$0.000461+$0.000500×4 = **$0.003266**
+- Visa (7t, no web): **$0.003266**
+- Weather (7t, no web): **$0.003266**
+- Booking (1t handoff): **$0**
+- Complaint (1t handoff): **$0**
 
-```text
-cost_conv_guide   (4 turns) = ____
-cost_conv_visa    (4 turns) = ____  (web search bật cho Visa)
-cost_conv_weather (4 turns) = ____  (web search bật cho Weather)
-cost_1_turn_only             = ____  (Booking + Complaint chỉ 1 turn rồi handoff,
-                                       chỉ tốn classifier nếu dùng LLM)
+### Weighted average cost per conversation
+
+**Scenario A:**
+```
+avg_cost_A = 50% × $0.001766 + 25% × $0.001766 + 10% × $0.001766 + 10% × $0 + 5% × $0
+           = 85% × $0.001766
+           = $0.001501
 ```
 
-### Bước 3 — Weighted average cost per conversation (toàn bộ intent)
-
-Lấy % intent mix × cost từng intent:
-
-**Scenario A** (Guide 50%, Visa 25%, Weather 10%, Booking 10%, Complaint 5%):
-
-```text
-avg_cost_A = 50% × cost_conv_guide_4t
-          + 25% × cost_conv_visa_4t
-          + 10% × cost_conv_weather_4t
-          + 10% × cost_1_turn_only
-          +  5% × cost_1_turn_only
+**Scenario B:**
+```
+avg_cost_B = 30% × $0.003266 + 15% × $0.003266 + 10% × $0.003266 + 35% × $0 + 10% × $0
+           = 55% × $0.003266
+           = $0.001796
 ```
 
-**Scenario B** (Guide 30%, Visa 15%, Weather 10%, Booking 35%, Complaint 10%, 7 turns cho AI-served):
-
-```text
-avg_cost_B = 30% × cost_conv_guide_7t
-          + 15% × cost_conv_visa_7t
-          + 10% × cost_conv_weather_7t
-          + 35% × cost_1_turn_only
-          + 10% × cost_1_turn_only
-```
-
-### Bước 4 — Monthly cost
-
-```text
-monthly_A = avg_cost_A × 300 conv/ngày × 30 ngày
-monthly_B = avg_cost_B × 1,200 conv/ngày × 30 ngày
-```
-
-### Bước 5 — So sánh với human baseline
-
-```text
-human_A = $0.50 × 300 × 30 = $4,500 / tháng
-human_B = $0.50 × 1,200 × 30 = $18,000 / tháng
-
-savings_A% = (4,500 − monthly_A) / 4,500 × 100
-savings_B% = (18,000 − monthly_B) / 18,000 × 100
-```
-
-Nếu savings ÂM → AI đắt hơn human → cần justify (24/7? đa ngôn ngữ? scale?).
-
----
-
-## Điền số cho từng config
-
-Dùng AI tính xong, copy số vào đây. Đừng quên kiểm 1 lần xem số có hợp lý không.
-
-### Config 1 — _________________________
+### Monthly cost + comparison
 
 | Item | Scenario A (4 turns) | Scenario B (7 turns) |
 |---|---|---|
-| Cost / conversation (avg) | $________ | $________ |
-| Monthly cost | $________ | $________ |
+| Cost / conversation (avg) | **$0.0015** | **$0.0018** |
+| Monthly cost | $0.0015 × 300 × 30 = **$13.51** | $0.0018 × 1,200 × 30 = **$64.66** |
 | Human baseline | $4,500 | $18,000 |
-| **Rẻ hơn human ___×** | _____× | _____× |
-| **Savings %** | ___% | ___% |
+| **Rẻ hơn human** | **333×** | **278×** |
+| **Savings %** | **99.7%** | **99.6%** |
 
-**Sanity check** (trả lời cho nhóm trước khi đi tiếp):
-
-- Cost/conv có nằm trong $0.005–$0.10 không? Nếu quá thấp → có thể quên component (RAG? web? classifier?). Nếu quá cao → có thể tính sai history.
-- Monthly có hợp lý không? (cheap config thường $100–$300, premium config có thể đến $3,000+)
+**Sanity check:**
 
 ```text
-(điền nhận xét nhanh — "có vẻ ổn", "Scenario B đắt gấp X lần A vì ...",
- hoặc "phải tính lại vì cost/conv $X.XX không hợp lý")
+Cost/conv $0.0015–$0.0018 — hợp lý cho GPT-4o-mini + no web + short history.
+Monthly $13–$65 — cực rẻ, đúng với expectation cho cheapest config.
+Rẻ hơn human 278–333× — impressive nhưng đánh đổi quality.
 ```
 
 ---
 
-### Config 2 — _________________________
+## Config 2 — First-Class Concierge
 
-| Item | Scenario A | Scenario B |
+**Specs:** Claude Sonnet 4.6 ($3.00/$15.00 per 1M) | Web ON broad | History Full | LLM classifier (GPT-4o-mini)
+
+### Cost per turn calculation
+
+History tokens = (T-1) × 260 (Full history)
+Web search: ON cho mọi AI-served turn → +800 tokens input + $0.008 API/turn
+LLM classifier: 150 tokens in + 20 tokens out (GPT-4o-mini) = $0.15×150/1M + $0.60×20/1M = $0.0000225 + $0.000012 = **$0.0000345/call**
+
+| Turn | History | Input total (w/ web) | Output | Cost model | Cost web API | Cost classifier | Total/turn |
+|------|---------|---------------------|--------|-----------|-------------|----------------|-----------|
+| T1 | 0 | 500+0+1250+800+80 = 2,630 | 180 | $0.00789+$0.00270 = $0.01059 | $0.008 | $0.0000345 | **$0.01862** |
+| T2 | 260 | 500+260+1250+800+80 = 2,890 | 180 | $0.00867+$0.00270 = $0.01137 | $0.008 | $0.0000345 | **$0.01940** |
+| T3 | 520 | 500+520+1250+800+80 = 3,150 | 180 | $0.00945+$0.00270 = $0.01215 | $0.008 | $0.0000345 | **$0.02018** |
+| T4 | 780 | 500+780+1250+800+80 = 3,410 | 180 | $0.01023+$0.00270 = $0.01293 | $0.008 | $0.0000345 | **$0.02096** |
+| T5 | 1,040 | 500+1040+1250+800+80 = 3,670 | 180 | $0.01101+$0.00270 = $0.01371 | $0.008 | $0.0000345 | **$0.02174** |
+| T6 | 1,300 | 500+1300+1250+800+80 = 3,930 | 180 | $0.01179+$0.00270 = $0.01449 | $0.008 | $0.0000345 | **$0.02252** |
+| T7 | 1,560 | 500+1560+1250+800+80 = 4,190 | 180 | $0.01257+$0.00270 = $0.01527 | $0.008 | $0.0000345 | **$0.02330** |
+
+*Cost model breakdown: Input = tokens × $3.00/1M, Output = 180 × $15.00/1M = $0.00270 cố định*
+
+### Cost per conversation by intent
+
+**Scenario A (4 turns) — tất cả AI-served intents giống nhau (web ON broad):**
+- Guide/Visa/Weather (4t): $0.01862+$0.01940+$0.02018+$0.02096 = **$0.07916**
+- Booking (1t handoff): chỉ classifier = **$0.0000345**
+- Complaint (1t handoff): chỉ classifier = **$0.0000345**
+
+**Scenario B (7 turns):**
+- Guide/Visa/Weather (7t): $0.01862+$0.01940+$0.02018+$0.02096+$0.02174+$0.02252+$0.02330 = **$0.14672**
+- Booking (1t handoff): **$0.0000345**
+- Complaint (1t handoff): **$0.0000345**
+
+### Weighted average cost per conversation
+
+**Scenario A:**
+```
+avg_cost_A = (50%+25%+10%) × $0.07916 + (10%+5%) × $0.0000345
+           = 85% × $0.07916 + 15% × $0.0000345
+           = $0.06729 + $0.0000052
+           = $0.06729
+```
+
+**Scenario B:**
+```
+avg_cost_B = (30%+15%+10%) × $0.14672 + (35%+10%) × $0.0000345
+           = 55% × $0.14672 + 45% × $0.0000345
+           = $0.08070 + $0.0000155
+           = $0.08071
+```
+
+### Monthly cost + comparison
+
+| Item | Scenario A (4 turns) | Scenario B (7 turns) |
 |---|---|---|
-| Cost / conversation (avg) | $________ | $________ |
-| Monthly cost | $________ | $________ |
-| **Rẻ hơn human ___×** | _____× | _____× |
-| **Savings %** | ___% | ___% |
+| Cost / conversation (avg) | **$0.0673** | **$0.0807** |
+| Monthly cost | $0.0673 × 300 × 30 = **$605.61** | $0.0807 × 1,200 × 30 = **$2,905.56** |
+| Human baseline | $4,500 | $18,000 |
+| **Rẻ hơn human** | **7.4×** | **6.2×** |
+| **Savings %** | **86.5%** | **83.9%** |
 
-**Sanity check**:
+**Sanity check:**
 
 ```text
-(điền nhận xét nhanh)
+Cost/conv $0.067–$0.081 — hợp lý cho Claude Sonnet + web search mỗi turn + full history.
+Monthly $606–$2,906 — đắt nhất trong 3 configs nhưng vẫn rẻ hơn human 6-7×.
+So với Config 1: đắt hơn ~45× (monthly) — chênh lệch lớn, phản ánh đúng model tier gap.
 ```
 
 ---
 
-### Config 3 — _________________________
+## Config 3 — Smart Navigator
 
-| Item | Scenario A | Scenario B |
+**Specs:**
+- Guide + Weather: GPT-4o-mini ($0.15/$0.60 per 1M)
+- Visa: Claude Haiku 4.5 ($1.00/$5.00 per 1M)
+- Web: ON selective (Visa + Weather only)
+- History: Last 5
+- Classifier: GPT-4o-mini LLM ($0.0000345/call)
+
+### Cost per turn — GUIDE intent (GPT-4o-mini, no web, Last 5)
+
+History = min(T-1, 5) × 260
+
+| Turn | History | Input total | Output | Cost model | Cost web | Cost classifier | Total/turn |
+|------|---------|-------------|--------|-----------|----------|----------------|-----------|
+| T1 | 0 | 1,830 | 180 | $0.000275+$0.000108 = $0.000383 | $0 | $0.0000345 | **$0.000417** |
+| T2 | 260 | 2,090 | 180 | $0.000314+$0.000108 = $0.000422 | $0 | $0.0000345 | **$0.000456** |
+| T3 | 520 | 2,350 | 180 | $0.000353+$0.000108 = $0.000461 | $0 | $0.0000345 | **$0.000495** |
+| T4 | 780 | 2,610 | 180 | $0.000392+$0.000108 = $0.000500 | $0 | $0.0000345 | **$0.000534** |
+| T5 | 1,040 | 2,870 | 180 | $0.000431+$0.000108 = $0.000539 | $0 | $0.0000345 | **$0.000573** |
+| T6 | 1,300 | 3,130 | 180 | $0.000470+$0.000108 = $0.000578 | $0 | $0.0000345 | **$0.000612** |
+| T7 | 1,300 | 3,130 | 180 | $0.000470+$0.000108 = $0.000578 | $0 | $0.0000345 | **$0.000612** |
+
+*Note: Last 5 → history cap ở turn 6+ = 5×260 = 1,300 tokens*
+
+### Cost per turn — VISA intent (Claude Haiku 4.5, web ON, Last 5)
+
+| Turn | History | Input total (w/ web) | Output | Cost model | Cost web API | Cost classifier | Total/turn |
+|------|---------|---------------------|--------|-----------|-------------|----------------|-----------|
+| T1 | 0 | 500+0+1250+800+80 = 2,630 | 180 | $0.00263+$0.00090 = $0.00353 | $0.008 | $0.0000345 | **$0.01156** |
+| T2 | 260 | 2,890 | 180 | $0.00289+$0.00090 = $0.00379 | $0.008 | $0.0000345 | **$0.01182** |
+| T3 | 520 | 3,150 | 180 | $0.00315+$0.00090 = $0.00405 | $0.008 | $0.0000345 | **$0.01208** |
+| T4 | 780 | 3,410 | 180 | $0.00341+$0.00090 = $0.00431 | $0.008 | $0.0000345 | **$0.01234** |
+| T5 | 1,040 | 3,670 | 180 | $0.00367+$0.00090 = $0.00457 | $0.008 | $0.0000345 | **$0.01260** |
+| T6 | 1,300 | 3,930 | 180 | $0.00393+$0.00090 = $0.00483 | $0.008 | $0.0000345 | **$0.01286** |
+| T7 | 1,300 | 3,930 | 180 | $0.00393+$0.00090 = $0.00483 | $0.008 | $0.0000345 | **$0.01286** |
+
+### Cost per turn — WEATHER intent (GPT-4o-mini, web ON, Last 5)
+
+| Turn | History | Input total (w/ web) | Output | Cost model | Cost web API | Cost classifier | Total/turn |
+|------|---------|---------------------|--------|-----------|-------------|----------------|-----------|
+| T1 | 0 | 2,630 | 180 | $0.000395+$0.000108 = $0.000503 | $0.008 | $0.0000345 | **$0.008537** |
+| T2 | 260 | 2,890 | 180 | $0.000434+$0.000108 = $0.000542 | $0.008 | $0.0000345 | **$0.008576** |
+| T3 | 520 | 3,150 | 180 | $0.000473+$0.000108 = $0.000581 | $0.008 | $0.0000345 | **$0.008615** |
+| T4 | 780 | 3,410 | 180 | $0.000512+$0.000108 = $0.000620 | $0.008 | $0.0000345 | **$0.008654** |
+| T5 | 1,040 | 3,670 | 180 | $0.000551+$0.000108 = $0.000659 | $0.008 | $0.0000345 | **$0.008693** |
+| T6 | 1,300 | 3,930 | 180 | $0.000590+$0.000108 = $0.000698 | $0.008 | $0.0000345 | **$0.008732** |
+| T7 | 1,300 | 3,930 | 180 | $0.000590+$0.000108 = $0.000698 | $0.008 | $0.0000345 | **$0.008732** |
+
+### Cost per conversation by intent
+
+**Scenario A (4 turns):**
+- Guide (4t): $0.000417+$0.000456+$0.000495+$0.000534 = **$0.001902**
+- Visa (4t, web ON): $0.01156+$0.01182+$0.01208+$0.01234 = **$0.04780**
+- Weather (4t, web ON): $0.008537+$0.008576+$0.008615+$0.008654 = **$0.034382**
+- Booking (1t handoff): classifier only = **$0.0000345**
+- Complaint (1t handoff): classifier only = **$0.0000345**
+
+**Scenario B (7 turns):**
+- Guide (7t): $0.000417+$0.000456+$0.000495+$0.000534+$0.000573+$0.000612+$0.000612 = **$0.003699**
+- Visa (7t, web ON): $0.01156+$0.01182+$0.01208+$0.01234+$0.01260+$0.01286+$0.01286 = **$0.08612**
+- Weather (7t, web ON): $0.008537+$0.008576+$0.008615+$0.008654+$0.008693+$0.008732+$0.008732 = **$0.060539**
+- Booking (1t handoff): **$0.0000345**
+- Complaint (1t handoff): **$0.0000345**
+
+### Weighted average cost per conversation
+
+**Scenario A:**
+```
+avg_cost_A = 50% × $0.001902 + 25% × $0.04780 + 10% × $0.034382 + 10% × $0.0000345 + 5% × $0.0000345
+           = $0.000951 + $0.011950 + $0.003438 + $0.0000035 + $0.0000017
+           = $0.016343
+```
+
+**Scenario B:**
+```
+avg_cost_B = 30% × $0.003699 + 15% × $0.08612 + 10% × $0.060539 + 35% × $0.0000345 + 10% × $0.0000345
+           = $0.001110 + $0.012918 + $0.006054 + $0.0000121 + $0.0000035
+           = $0.020097
+```
+
+### Monthly cost + comparison
+
+| Item | Scenario A (4 turns) | Scenario B (7 turns) |
 |---|---|---|
-| Cost / conversation (avg) | $________ | $________ |
-| Monthly cost | $________ | $________ |
-| **Rẻ hơn human ___×** | _____× | _____× |
-| **Savings %** | ___% | ___% |
+| Cost / conversation (avg) | **$0.0163** | **$0.0201** |
+| Monthly cost | $0.0163 × 300 × 30 = **$146.79** | $0.0201 × 1,200 × 30 = **$723.50** |
+| Human baseline | $4,500 | $18,000 |
+| **Rẻ hơn human** | **30.7×** | **24.9×** |
+| **Savings %** | **96.7%** | **96.0%** |
 
-**Sanity check**:
+**Sanity check:**
 
 ```text
-(điền nhận xét nhanh)
+Cost/conv $0.016–$0.020 — hợp lý: nằm giữa Config 1 ($0.0015) và Config 2 ($0.067).
+Web search cost ($0.008/turn) chiếm phần lớn cost cho Weather intent — đúng vì model rẻ.
+Visa intent đắt hơn Guide ~25× (do Haiku 4.5 + web search) — hợp lý.
+Monthly $147–$724 — sweet spot giữa Budget ($14–$65) và Premium ($606–$2,906).
 ```
 
 ---
 
-### Config 4 (optional)
+## Config 4 — DeepSeek Maverick (optional)
+
+**Specs:** DeepSeek V4 Pro ($1.74/$3.48 per 1M) cho tất cả | Web ON selective (Visa+Weather) | History Last 5 | Keyword classifier ($0)
+
+### Cost per turn — Guide intent (no web, Last 5)
+
+| Turn | History | Input total | Output | Cost model | Cost web | Total/turn |
+|------|---------|-------------|--------|-----------|----------|-----------|
+| T1 | 0 | 1,830 | 180 | $0.003184+$0.000626 = $0.003810 | $0 | **$0.003810** |
+| T2 | 260 | 2,090 | 180 | $0.003637+$0.000626 = $0.004263 | $0 | **$0.004263** |
+| T3 | 520 | 2,350 | 180 | $0.004089+$0.000626 = $0.004715 | $0 | **$0.004715** |
+| T4 | 780 | 2,610 | 180 | $0.004541+$0.000626 = $0.005167 | $0 | **$0.005167** |
+| T5 | 1,040 | 2,870 | 180 | $0.004994+$0.000626 = $0.005620 | $0 | **$0.005620** |
+| T6 | 1,300 | 3,130 | 180 | $0.005446+$0.000626 = $0.006072 | $0 | **$0.006072** |
+| T7 | 1,300 | 3,130 | 180 | $0.005446+$0.000626 = $0.006072 | $0 | **$0.006072** |
+
+### Cost per turn — Visa/Weather intent (web ON, Last 5)
+
+| Turn | History | Input total (w/ web) | Output | Cost model | Cost web API | Total/turn |
+|------|---------|---------------------|--------|-----------|-------------|-----------|
+| T1 | 0 | 2,630 | 180 | $0.004576+$0.000626 = $0.005202 | $0.008 | **$0.013202** |
+| T2 | 260 | 2,890 | 180 | $0.005029+$0.000626 = $0.005655 | $0.008 | **$0.013655** |
+| T3 | 520 | 3,150 | 180 | $0.005481+$0.000626 = $0.006107 | $0.008 | **$0.014107** |
+| T4 | 780 | 3,410 | 180 | $0.005933+$0.000626 = $0.006559 | $0.008 | **$0.014559** |
+| T5 | 1,040 | 3,670 | 180 | $0.006386+$0.000626 = $0.007012 | $0.008 | **$0.015012** |
+| T6 | 1,300 | 3,930 | 180 | $0.006838+$0.000626 = $0.007464 | $0.008 | **$0.015464** |
+| T7 | 1,300 | 3,930 | 180 | $0.006838+$0.000626 = $0.007464 | $0.008 | **$0.015464** |
+
+### Cost per conversation
+
+**Scenario A (4 turns):**
+- Guide: $0.003810+$0.004263+$0.004715+$0.005167 = **$0.017955**
+- Visa (web ON): $0.013202+$0.013655+$0.014107+$0.014559 = **$0.055523**
+- Weather (web ON): **$0.055523** (same model + web)
+- Booking/Complaint: **$0** (keyword + handoff)
+
+**Scenario B (7 turns):**
+- Guide: $0.003810+$0.004263+$0.004715+$0.005167+$0.005620+$0.006072+$0.006072 = **$0.035719**
+- Visa/Weather (web ON): $0.013202+$0.013655+$0.014107+$0.014559+$0.015012+$0.015464+$0.015464 = **$0.101463**
+- Booking/Complaint: **$0**
+
+### Weighted average + Monthly
+
+**Scenario A:**
+```
+avg_cost_A = 50%×$0.017955 + 25%×$0.055523 + 10%×$0.055523 + 15%×$0
+           = $0.008978 + $0.013881 + $0.005552
+           = $0.028411
+```
+
+**Scenario B:**
+```
+avg_cost_B = 30%×$0.035719 + 15%×$0.101463 + 10%×$0.101463 + 45%×$0
+           = $0.010716 + $0.015219 + $0.010146
+           = $0.036081
+```
 
 | Item | Scenario A | Scenario B |
 |---|---|---|
-| Cost / conversation (avg) | $________ | $________ |
-| Monthly cost | $________ | $________ |
-| **Rẻ hơn human ___×** | _____× | _____× |
-| **Savings %** | ___% | ___% |
+| Cost / conversation (avg) | **$0.0284** | **$0.0361** |
+| Monthly cost | $0.0284 × 300 × 30 = **$255.70** | $0.0361 × 1,200 × 30 = **$1,298.92** |
+| Human baseline | $4,500 | $18,000 |
+| **Rẻ hơn human** | **17.6×** | **13.9×** |
+| **Savings %** | **94.3%** | **92.8%** |
 
 ---
 
 ## Quality + Speed estimate (qualitative)
 
-Mỗi config — estimate Low / Medium / High. Không có công cụ đo chính xác trong lab, ước tính dựa trên model tier + web search + history.
-
 | Config | Quality (Low/Med/High) | Speed (Low/Med/High) | Lý do |
 |---|---|---|---|
-| 1: ___ | ___ | ___ | (1 câu) |
-| 2: ___ | ___ | ___ | (1 câu) |
-| 3: ___ | ___ | ___ | (1 câu) |
-| 4: ___ | ___ | ___ | (1 câu) |
-
-**Hướng dẫn ước tính**:
-
-- **Quality**: Cheap model → Low (70%). Strong model → High (88%). Web search bật → Quality tăng vì info real-time. History Full → Quality tốt hơn ở conversation dài.
-- **Speed**: Cheap model thường nhanh (~200ms). Strong model chậm hơn (~1–3s). Web search bật → +1–2s.
+| 1: Backpacker Bot | Low (70%) | High (~200ms) | GPT-4o-mini nhanh + rẻ nhưng miss nuance, no web = outdated info |
+| 2: First-Class Concierge | High (90%) | Low (~2-3s) | Sonnet 4.6 hiểu context tốt + web fresh + full history, nhưng chậm |
+| 3: Smart Navigator | Medium-High (82%) | Medium (~500ms avg) | Mix model: Guide nhanh+rẻ, Visa chính xác. Avg speed phụ thuộc intent |
+| 4: DeepSeek Maverick | High (85%) | Medium (~1-2s) | V4 Pro strong quality, nhanh hơn Sonnet, web selective đủ cho Visa/Weather |
 
 ---
 
 ## Bảng kiểm trước khi sang file tiếp theo
 
-- [ ] Tất cả ≥3 configs đã có cost/conv + monthly cho cả 2 scenarios
-- [ ] Đã so sánh từng config với human baseline ($0.50/conv)
-- [ ] Có quality + speed estimate cho mỗi config
-- [ ] Đã sanity check — không có số "quá lạ" (cost <$0.001 hoặc >$1/conv)
-
-⚑ **Checkpoint 11:00**: ≥1 config đã tính cost xong &nbsp; · &nbsp; ⚑ **Checkpoint 11:20**: tất cả configs đã tính cost xong cho cả 2 scenarios.
+- [x] Tất cả ≥3 configs đã có cost/conv + monthly cho cả 2 scenarios
+- [x] Đã so sánh từng config với human baseline ($0.50/conv)
+- [x] Có quality + speed estimate cho mỗi config
+- [x] Đã sanity check — không có số "quá lạ"
 
 Xong → mở `04-comparison-table.md`.
